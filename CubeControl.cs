@@ -17,13 +17,16 @@ public class CubeControl : Panel
     private Point _dragStartMouse;
     private Point _dragStartLocation;
 
+    // 실제 큐브 35.8 mm를 패드와 같은 비율로
+    public static readonly int CubeSize = (int)Math.Round(35.8 * PadForm.PxPerMm);
+
     private static readonly Font LabelFont = new("Segoe UI", 9F, FontStyle.Bold);
 
     public CubeControl(int index, Color color)
     {
         CubeIndex = index;
         CubeColor = color;
-        Size = new Size(90, 90);
+        Size = new Size(CubeSize, CubeSize);
         Cursor = Cursors.SizeAll;
         SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer, true);
     }

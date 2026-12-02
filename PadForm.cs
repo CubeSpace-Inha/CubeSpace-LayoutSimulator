@@ -70,15 +70,21 @@ public class PadForm : Form
     private readonly List<CubeControl> _cubes = new();
     private readonly Label _statusLabel;
 
+    // 실제 크기 비율로 그린다: 패드에서 보이는 창(덮개 창 199 × 132 mm), 큐브 35.8 mm
+    public const double PxPerMm = 3.0;
+    private const double PadWidthMm = 199, PadHeightMm = 132;
+    private static int Mm(double mm) => (int)Math.Round(mm * PxPerMm);
+
+    // 보관함은 패드 오른쪽 2 × 2
     private static readonly Point[] TraySlots =
     {
-        new(40, 436), new(150, 436), new(260, 436), new(370, 436),
+        new(660, 80), new(780, 80), new(660, 200), new(780, 200),
     };
 
     public PadForm()
     {
         Text = "CUBE SPACE - 패드 시뮬레이터";
-        ClientSize = new Size(900, 620);
+        ClientSize = new Size(900, 520);
         StartPosition = FormStartPosition.CenterScreen;
         BackColor = Color.FromArgb(30, 30, 34);
         TopMost = true;
@@ -96,22 +102,22 @@ public class PadForm : Form
         _pad = new Panel
         {
             Location = new Point(40, 50),
-            Size = new Size(820, 340),
+            Size = new Size(Mm(PadWidthMm), Mm(PadHeightMm)),
             BackColor = Color.FromArgb(30, 30, 34),
         };
         _pad.Paint += Pad_Paint;
 
         var trayLabel = new Label
         {
-            Text = "큐브 보관함 (드래그해서 패드 위로 옮기세요)",
+            Text = "큐브 보관함",
             ForeColor = Color.Gainsboro,
-            Location = new Point(40, 404),
-            Size = new Size(400, 22),
+            Location = new Point(660, 50),
+            Size = new Size(230, 22),
         };
 
         _statusLabel = new Label
         {
-            Location = new Point(40, 560),
+            Location = new Point(40, 462),
             Size = new Size(680, 44),
             ForeColor = Color.FromArgb(160, 220, 160),
             Text = "패드가 비어 있습니다. 큐브를 패드 위로 올리고 창을 연결하세요.",
@@ -120,7 +126,7 @@ public class PadForm : Form
         var resetButton = new Button
         {
             Text = "전체 초기화",
-            Location = new Point(730, 555),
+            Location = new Point(730, 462),
             Size = new Size(130, 32),
             FlatStyle = FlatStyle.Flat,
         };
