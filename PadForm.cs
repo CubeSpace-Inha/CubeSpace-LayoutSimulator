@@ -242,48 +242,62 @@ public class PadForm : Form
     }
 
     /// <summary>
-    /// x위치가 가까운 큐브끼리 같은 열로 묶고, 같은 열 안에서는 y위치로 다시 행을 나눈다.
-    /// 예: 왼쪽에 큐브 1개 + 오른쪽에 큐브 2개(위/아래) → 왼쪽 전체높이 1칸 + 오른쪽 상/하 2칸.
+    /// 두 가지로 나눠 보고 큐브 자리에 더 잘 맞는 쪽을 고른다.
+    /// 열 먼저: x가 가까운 큐브끼리 열로 묶고 열 안을 y로 나눈다(왼쪽 1 + 오른쪽 위아래 2).
+    /// 줄 먼저: y가 가까운 큐브끼리 줄로 묶고 줄 안을 x로 나눈다(위 2 + 아래 1).
+    /// 맞는 정도는 큐브 중심과 그 창 칸 중심 사이 거리의 합이다. 같으면 열 먼저(예전 동작).
     /// </summary>
     private List<(CubeControl Cube, RectangleF Rect)> ComputeGrid()
     {
-        var placed = _cubes.Where(c => IsOnPad(c) && c.AssignedHandle != IntPtr.Zero)
-                            .OrderBy(XFrac)
-                            .ToList();
+        var placed = _cubes.Where(c => IsOnPad(c) && c.AssignedHandle != IntPtr.Zero).ToList();
+        if (placed.Count == 0) return new List<(CubeControl, RectangleF)>();
 
-        var result = new List<(CubeControl, RectangleF)>();
-        if (placed.Count == 0) return result;
+        var byColumns = SplitGrid(placed, XFrac, YFrac, columnsFirst: true);
+        var byRows = SplitGrid(placed, YFrac, XFrac, columnsFirst: false);
+        return Misfit(byRows) < Misfit(byColumns) - 1e-6 ? byRows : byColumns;
+    }
 
-        var columns = new List<List<CubeControl>>();
-        double? prevX = null;
-        foreach (var cube in placed)
+    // outer 축으로 무리를 묶고(간격이 ColumnGapThreshold보다 크면 새 무리), 무리 안을 inner 축으로 나눈다
+    private static List<(CubeControl Cube, RectangleF Rect)> SplitGrid(
+        List<CubeControl> placed, Func<CubeControl, double> outer, Func<CubeControl, double> inner, bool columnsFirst)
+    {
+        var groups = new List<List<CubeControl>>();
+        double? prev = null;
+        foreach (var cube in placed.OrderBy(outer))
         {
-            double x = XFrac(cube);
-            if (columns.Count == 0 || x - prevX!.Value > ColumnGapThreshold)
-                columns.Add(new List<CubeControl>());
-            columns[^1].Add(cube);
-            prevX = x;
+            double v = outer(cube);
+            if (groups.Count == 0 || v - prev!.Value > ColumnGapThreshold)
+                groups.Add(new List<CubeControl>());
+            groups[^1].Add(cube);
+            prev = v;
         }
 
-        var columnCenters = columns.Select(col => col.Average(XFrac)).ToList();
-        var colBounds = GenerateBoundaries(columnCenters);
-
-        for (int i = 0; i < columns.Count; i++)
+        var outerBounds = GenerateBoundaries(groups.Select(g => g.Average(outer)).ToList());
+        var result = new List<(CubeControl, RectangleF)>();
+        for (int i = 0; i < groups.Count; i++)
         {
-            var rows = columns[i].OrderBy(YFrac).ToList();
-            var rowBounds = GenerateBoundaries(rows.Select(YFrac).ToList());
-
-            for (int j = 0; j < rows.Count; j++)
+            var cells = groups[i].OrderBy(inner).ToList();
+            var innerBounds = GenerateBoundaries(cells.Select(inner).ToList());
+            for (int j = 0; j < cells.Count; j++)
             {
-                var rect = new RectangleF(
-                    (float)colBounds[i], (float)rowBounds[j],
-                    (float)(colBounds[i + 1] - colBounds[i]), (float)(rowBounds[j + 1] - rowBounds[j]));
-                result.Add((rows[j], rect));
+                float o0 = (float)outerBounds[i], o1 = (float)outerBounds[i + 1];
+                float n0 = (float)innerBounds[j], n1 = (float)innerBounds[j + 1];
+                var rect = columnsFirst
+                    ? new RectangleF(o0, n0, o1 - o0, n1 - n0)
+                    : new RectangleF(n0, o0, n1 - n0, o1 - o0);
+                result.Add((cells[j], rect));
             }
         }
-
         return result;
     }
+
+    private double Misfit(List<(CubeControl Cube, RectangleF Rect)> grid) =>
+        grid.Sum(g =>
+        {
+            double dx = XFrac(g.Cube) - (g.Rect.X + g.Rect.Width / 2.0);
+            double dy = YFrac(g.Cube) - (g.Rect.Y + g.Rect.Height / 2.0);
+            return Math.Sqrt(dx * dx + dy * dy);
+        });
 
     private static bool TryGetInvisibleMargins(IntPtr hwnd, out int left, out int top, out int right, out int bottom)
     {
